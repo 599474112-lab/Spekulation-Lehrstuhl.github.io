@@ -9001,16 +9001,18 @@ window.GLOSSARY_TERMS.forEach(item => {
       }
     }
 
-    canUndo() {
+    canUndo(actorPlayerId) {
       const s = this.state;
-      if (!s || s.isOnline || s.phase === 'gameover' || s.awaitingHandoff || s.aiBusy) return false;
+      if (!s || s.phase === 'gameover' || s.awaitingHandoff || s.aiBusy) return false;
       const p = this.getCurrentPlayer();
       if (!p || p.isAI) return false;
+      if (actorPlayerId !== undefined && Number(actorPlayerId) !== p.id) return false;
+      if (s.pendingPrompt && s.pendingPrompt.playerIndex !== p.id) return false;
       return this.undoStack.length > 0;
     }
 
-    undo() {
-      if (!this.canUndo()) return false;
+    undo(actorPlayerId) {
+      if (!this.canUndo(actorPlayerId)) return false;
       this.state = this.undoStack.pop();
       this.emit();
       return true;
@@ -9849,6 +9851,7 @@ window.GLOSSARY_TERMS.forEach(item => {
     }
 
     filterAttackTargets(attacker) {
+      this.clearUndo();
       const others = this.getOpponentsClockwise(attacker);
       const vulnerable = [];
       others.forEach(target => {
@@ -13524,6 +13527,7 @@ window.GLOSSARY_TERMS.forEach(item => {
 
       if (prompt.type === 'contradiction_pick_token') {
         if (!choiceArg) return;
+        this.clearUndo();
         const defender = this.state.players[prompt.defenderId];
         const targetPile = prompt.targetPile;
         if (defender && !defender.isAI) {
@@ -14210,6 +14214,7 @@ window.GLOSSARY_TERMS.forEach(item => {
       const s = this.state;
       const pl = s.players[playerId];
       if (!pl || !pl.hand.includes('addresses_german_nation')) return;
+      this.clearUndo();
       if (!Array.isArray(pl.nextTurnReactionCards)) {
         pl.nextTurnReactionCards = [];
       }
@@ -16601,6 +16606,7 @@ window.GLOSSARY_TERMS.forEach(item => {
         blackMarketDeckCount: Array.isArray(s.blackMarketDeck) ? s.blackMarketDeck.length : 0,
         trash: Array.isArray(s.trash) ? s.trash.slice() : [],
         pendingPrompt: safePrompt,
+        canUndo: this.canUndo(vid),
         effectQueue: [],
         awaitingHandoff: null,
         aiBusy: Boolean(s.aiBusy),
@@ -16648,6 +16654,8 @@ window.GLOSSARY_TERMS.forEach(item => {
           return this.buyEvent(action.eventId);
         case 'end_turn':
           return this.endTurn();
+        case 'undo':
+          return this.undo(actorId);
         case 'toggle_prompt_card':
           return this.togglePromptCardSelection(action.index);
         case 'confirm_prompt':
@@ -17500,6 +17508,8 @@ window.GLOSSARY_TERMS.forEach(item => {
         return game.buyEvent(action.eventId);
       case 'end_turn':
         return game.endTurn();
+      case 'undo':
+        return game.undo();
       case 'toggle_prompt_card':
         return game.togglePromptCardSelection(action.index);
       case 'confirm_prompt':
@@ -19217,7 +19227,7 @@ window.GLOSSARY_TERMS.forEach(item => {
 
     $('btn-to-buy').disabled = controlsLocked || state.phase !== 'action';
     $('btn-play-all-time').disabled = controlsLocked || !hasTimeInHand;
-    $('btn-undo').disabled = !game.canUndo();
+    $('btn-undo').disabled = !(state.isOnline ? Boolean(state.canUndo) : game.canUndo());
     $('btn-end-turn').disabled = controlsLocked;
 
     // 结束回合前的静观流转轻量提示（如有状态变化）
@@ -19946,7 +19956,7 @@ window.GLOSSARY_TERMS.forEach(item => {
 
     $('btn-to-buy').addEventListener('click', () => uiAction('advance_buy'));
     $('btn-play-all-time').addEventListener('click', () => uiAction('play_all_time'));
-    $('btn-undo').addEventListener('click', () => game.undo());
+    $('btn-undo').addEventListener('click', () => uiAction('undo'));
     $('btn-end-turn').addEventListener('click', () => uiAction('end_turn'));
     $('btn-prompt-confirm').addEventListener('click', () => {
       const p = game.state.pendingPrompt;
